@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Bookmark — 콘텐츠 기획자를 위한 채팅 저장 프로토타입</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F7F6F3;
+    --surface: #FFFFFF;
+    --surface2: #F2F1EE;
+    --border: rgba(0,0,0,0.08);
+    --border2: rgba(0,0,0,0.14);
+    --text: #1A1A18;
+    --text2: #6B6B67;
+    --text3: #A3A39F;
+    --accent: #E8A530;
+    --accent-bg: #FEF3DC;
+    --accent-text: #8A5A00;
+    --info-bg: #EAF1FB;
+    --info-text: #1A5FAD;
+    --success-bg: #E8F5EE;
+    --success-border: #7DC9A0;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --panel-w: 260px;
+    --font: 'Pretendard', -apple-system, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #18181A;
+      --surface: #222224;
+      --surface2: #2A2A2C;
+      --border: rgba(255,255,255,0.08);
+      --border2: rgba(255,255,255,0.14);
+      --text: #E8E8E4;
+      --text2: #9A9A96;
+      --text3: #5A5A58;
+      --accent: #E8A530;
+      --accent-bg: #3A2C0A;
+      --accent-text: #F0C060;
+      --info-bg: #0F2040;
+      --info-text: #7AAFE8;
+      --success-bg: #0A2018;
+      --success-border: #2A7050;
+    }
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+  }
+
+  .app-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text3);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    align-self: flex-start;
+    max-width: 900px;
+    width: 100%;
+  }
+
+  .root {
+    display: flex;
+    width: 100%;
+    max-width: 900px;
+    height: 640px;
+    background: var(--surface);
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  /* ── CHAT ── */
+  .chat {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    position: relative;
+  }
+
+  .chat-top {
+    padding: 13px 18px;
+    border-bottom: 0.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+
+  .chat-top-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .chat-top-sub {
+    font-size: 11px;
+    color: var(--text3);
+    margin-top: 1px;
+  }
+
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .kbd {
+    font-size: 11px;
+    color: var(--text3);
+    background: var(--surface2);
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 0.5px solid var(--border);
+    font-family: var(--font);
+  }
+
+  .panel-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: none;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 5px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--text2);
+    font-family: var(--font);
+    transition: background 0.15s;
+  }
+  .panel-btn:hover { background: var(--surface2); }
+
+  .badge {
+    font-size: 10px;
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    border-radius: 10px;
+    padding: 1px 7px;
+    font-weight: 500;
+    min-width: 20px;
+    text-align: center;
+  }
+
+  /* ── MESSAGES ── */
+  .msgs {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 18px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    scroll-behavior: smooth;
+  }
+
+  .msgs::-webkit-scrollbar { width: 4px; }
+  .msgs::-webkit-scrollbar-track { background: transparent; }
+  .msgs::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+  .msg { display: flex; flex-direction: column; }
+  .msg.u { align-items: flex-end; }
+  .msg.a { align-items: flex-start; }
+
+  .bw { position: relative; max-width: 88%; }
+
+  .bubble {
+    padding: 10px 14px;
+    border-radius: 13px;
+    font-size: 13px;
+    line-height: 1.7;
+    padding-right: 30px;
+  }
+
+  .msg.u .bubble {
+    background: var(--info-bg);
+    color: var(--info-text);
+    border-bottom-right-radius: 3px;
+  }
+
+  .msg.a .bubble {
+    background: var(--surface2);
+    color: var(--text);
+    border-bottom-left-radius: 3px;
+  }
+
+  .bubble b { font-weight: 500; }
+
+  /* radiate icon */
+  .ri {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 14px;
+    height: 14px;
+    opacity: 0.35;
+    pointer-events: none;
+    transition: opacity 0.15s;
+    color: var(--accent);
+  }
+  .ri.gone { opacity: 0; }
+  .bw:hover .ri { opacity: 0; }
+
+  /* save button */
+  .sbtn {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    opacity: 0;
+    padding: 2px;
+    border-radius: 4px;
+    font-size: 15px;
+    color: var(--text3);
+    display: flex;
+    align-items: center;
+    z-index: 2;
+    line-height: 1;
+    transition: opacity 0.15s, color 0.15s;
+  }
+  .bw:hover .sbtn { opacity: 1; }
+  .sbtn:hover { color: var(--accent); }
+  .sbtn.on { opacity: 1; color: var(--accent); }
+  .sbtn.on svg { fill: var(--accent); stroke: var(--accent); }
+
+  .msg-label {
+    font-size: 11px;
+    color: var(--accent-text);
+    margin-top: 4px;
+    padding: 0 3px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 0.7;
+  }
+  .msg-label.empty { opacity: 0; pointer-events: none; }
+
+  /* typing dots */
+  .typing-row { display: flex; align-items: center; gap: 5px; padding: 2px 0; }
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text3);
+    animation: blink 1.2s infinite;
+  }
+  .dot:nth-child(2) { animation-delay: .2s; }
+  .dot:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+
+  /* next button */
+  .next-btn {
+    margin: 4px 0 0;
+    padding: 6px 14px;
+    font-size: 12px;
+    background: none;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    cursor: pointer;
+    color: var(--text2);
+    align-self: center;
+    font-family: var(--font);
+    transition: background 0.15s;
+  }
+  .next-btn:hover { background: var(--surface2); }
+
+  /* input row */
+  .input-row {
+    padding: 12px 16px;
+    border-top: 0.5px solid var(--border);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-shrink: 0;
+    position: relative;
+    background: var(--surface);
+  }
+
+  .fake-input {
+    flex: 1;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--text3);
+    background: var(--surface2);
+    font-family: var(--font);
+  }
+
+  .send-btn {
+    background: none;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 6px 13px;
+    font-size: 12px;
+    color: var(--text2);
+    cursor: pointer;
+    font-family: var(--font);
+    transition: background 0.15s;
+  }
+  .send-btn:hover { background: var(--surface2); }
+
+  /* toast */
+  .toast {
+    position: absolute;
+    bottom: 62px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface);
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--text);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+    z-index: 30;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+  }
+  .toast.show { opacity: 1; }
+
+  /* ── PANEL ── */
+  .panel {
+    width: 0;
+    overflow: hidden;
+    transition: width 0.25s ease;
+    border-left: 0.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .panel.open { width: var(--panel-w); }
+
+  .ph {
+    padding: 13px 14px;
+    border-bottom: 0.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .ph-title { font-size: 12px; font-weight: 500; color: var(--text); }
+  .ph-close {
+    background: none; border: none; cursor: pointer;
+    font-size: 16px; color: var(--text3); padding: 0; line-height: 1;
+    transition: color 0.15s;
+  }
+  .ph-close:hover { color: var(--text); }
+
+  /* toolbar */
+  .toolbar {
+    padding: 8px 12px;
+    border-bottom: 0.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    background: var(--surface2);
+  }
+
+  .sel-all {
+    font-size: 11px;
+    color: var(--text2);
+    background: var(--surface);
+    border: 0.5px solid var(--border2);
+    border-radius: 5px;
+    padding: 3px 8px;
+    cursor: pointer;
+    font-family: var(--font);
+    white-space: nowrap;
+    transition: background 0.15s;
+  }
+  .sel-all:hover { background: var(--surface2); }
+
+  .sel-count { font-size: 11px; color: var(--text3); flex: 1; }
+
+  .exp-btn {
+    font-size: 11px;
+    color: var(--text);
+    background: var(--surface);
+    border: 0.5px solid var(--border2);
+    border-radius: 5px;
+    padding: 3px 9px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 0.3;
+    pointer-events: none;
+    white-space: nowrap;
+    font-family: var(--font);
+    transition: opacity 0.15s, background 0.15s;
+  }
+  .exp-btn.on { opacity: 1; pointer-events: auto; }
+  .exp-btn.on:hover { background: var(--success-bg); border-color: var(--success-border); }
+
+  /* panel list */
+  .plist { flex: 1; overflow-y: auto; padding: 8px; }
+  .plist::-webkit-scrollbar { width: 3px; }
+  .plist::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  .pi {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 8px 9px;
+    border-radius: var(--radius);
+    border: 0.5px solid transparent;
+    margin-bottom: 4px;
+    cursor: grab;
+    user-select: none;
+    transition: background 0.1s, border-color 0.1s;
+  }
+  .pi:active { cursor: grabbing; }
+  .pi.dragging { opacity: 0.3; }
+  .pi.dragover { border-color: #7AAFE8; background: var(--info-bg); }
+  .pi.sel { background: var(--accent-bg); border-color: var(--accent); }
+  .pi:hover:not(.sel) { background: var(--surface2); border-color: var(--border); }
+
+  .dh { color: var(--text3); font-size: 12px; cursor: grab; flex-shrink: 0; margin-top: 2px; opacity: 0.4; line-height: 1; }
+
+  .chk {
+    width: 13px; height: 13px;
+    border: 0.5px solid var(--border2);
+    border-radius: 3px;
+    flex-shrink: 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    margin-top: 2px;
+    transition: background 0.1s, border-color 0.1s;
+    font-size: 9px;
+  }
+  .chk.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-text); }
+
+  .pb { flex: 1; min-width: 0; cursor: pointer; }
+  .ptag { font-size: 10px; color: var(--text3); margin-bottom: 2px; }
+  .psum { font-size: 11.5px; color: var(--text); line-height: 1.45; }
+
+  .unstar {
+    background: none; border: none; cursor: pointer;
+    color: var(--text3); font-size: 13px; padding: 0;
+    flex-shrink: 0; opacity: 0; transition: opacity 0.15s, color 0.15s;
+    line-height: 1; margin-top: 2px;
+  }
+  .pi:hover .unstar { opacity: 1; }
+  .unstar:hover { color: #E24B4A; }
+
+  .empty {
+    font-size: 12px; color: var(--text3);
+    padding: 24px 8px; text-align: center; line-height: 1.8;
+  }
+
+  /* highlight on jump */
+  .highlight-ring { outline: 2px solid var(--success-border); outline-offset: 1px; border-radius: 13px; }
+
+  /* radiate SVG icon */
+  .ri-svg { width: 14px; height: 14px; display: block; }
+</style>
+</head>
+<body>
+
+<p class="app-label">LLM Bookmark Prototype — 콘텐츠 기획자용 채팅 저장 인터랙션</p>
+
+<div class="root" id="root">
+
+  <!-- CHAT -->
+  <div class="chat" id="chat">
+    <div class="chat-top">
+      <div>
+        <div class="chat-top-title">SNS 콘텐츠 기획 — 20대 여성 타겟</div>
+        <div class="chat-top-sub">채팅 중 좋은 아이디어를 저장해보세요</div>
+      </div>
+      <div class="top-right">
+        <span class="kbd">S — 저장</span>
+        <button class="panel-btn" id="pbtn" onclick="togglePanel()">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="8,2 10,6 15,6.5 11.5,10 12.5,15 8,12.5 3.5,15 4.5,10 1,6.5 6,6"/>
+          </svg>
+          저장함 <span class="badge" id="badge">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="msgs" id="msgs"></div>
+
+    <div class="input-row">
+      <div class="toast" id="toast"></div>
+      <div class="fake-input">다음 질문을 입력하세요...</div>
+      <button class="send-btn">전송</button>
+    </div>
+  </div>
+
+  <!-- PANEL -->
+  <div class="panel" id="panel">
+    <div class="ph">
+      <span class="ph-title">저장함 <span id="pcnt">0</span>개</span>
+      <button class="ph-close" onclick="togglePanel()" aria-label="패널 닫기">✕</button>
+    </div>
+    <div class="toolbar">
+      <button class="sel-all" onclick="selAll()">전체 선택</button>
+      <span class="sel-count" id="scnt"></span>
+      <button class="exp-btn" id="expbtn" onclick="doExport()">
+        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 8h6M8 5v6"/></svg>
+        복사
+      </button>
+    </div>
+    <div class="plist" id="plist">
+      <div class="empty">저장된 답변이 없어요.<br>답변에 마우스를 올려보세요.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Radiate icon template -->
+<svg style="display:none">
+  <symbol id="ri-sym" viewBox="0 0 16 16">
+    <line x1="8" y1="0.8" x2="8" y2="3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="8" y1="12.8" x2="8" y2="15.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="0.8" y1="8" x2="3.2" y2="8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="12.8" y1="8" x2="15.2" y2="8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="2.4" y1="2.4" x2="4.2" y2="4.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="11.8" y1="11.8" x2="13.6" y2="13.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="13.6" y1="2.4" x2="11.8" y2="4.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="4.2" y1="11.8" x2="2.4" y2="13.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.4" fill="none"/>
+  </symbol>
+</svg>
+
+<script>
+const CONV = [
+  {
+    q: "SNS 콘텐츠 기획 방향 몇 가지 뽑아줘. 타겟은 20대 여성이야.",
+    a: "20대 여성 타겟이라면 이런 방향이 있어요.<br><br>① <b>짧은 영상 포맷</b> — 15~30초 릴스 중심. 후킹 첫 2초가 핵심.<br>② <b>공감형 텍스트카드</b> — \"이거 나 얘기인 줄\" 반응 유도.<br>③ <b>일상 루틴 시리즈</b> — 뷰티·라이프스타일 연속성 콘텐츠.",
+    ai: true,
+    tag: "방향 기획",
+    sum: "짧은 영상·공감카드·루틴 시리즈 3방향",
+    full: "SNS 기획 방향 (20대 여성)\n① 짧은 영상 포맷 — 15~30초 릴스 중심\n② 공감형 텍스트카드 — 공감 유도\n③ 일상 루틴 시리즈 — 뷰티·라이프스타일"
+  },
+  {
+    q: "공감형 텍스트카드 좀 더 구체화해줘.",
+    a: "공감형 텍스트카드 방향이에요.<br><br>카피 톤은 <b>\"친한 언니가 하는 말\"</b> 느낌. 과장 없이 담백하게.<br>주제 예시: 직장인 월요일 아침, 다이어트 현실, 쇼핑 후회 등.<br>디자인은 흰 배경에 검정 타이포 미니멀이 반응 제일 좋아요.",
+    ai: false,
+    tag: "텍스트카드 디테일",
+    sum: "친한 언니 톤, 흰 배경 미니멀 디자인",
+    full: "공감형 텍스트카드\n카피 톤: 친한 언니 느낌, 담백하게\n주제: 월요일 아침, 다이어트 현실, 쇼핑 후회\n디자인: 흰 배경 검정 타이포 미니멀"
+  },
+  {
+    q: "경쟁사 차별점도 정리해줄 수 있어?",
+    a: "차별점 3가지로 정리할게요.<br><br>① <b>톤앤매너</b> — 경쟁사 대비 덜 정제된 날것의 감성.<br>② <b>UGC 활용</b> — 브랜드 직접 제작보다 유저 콘텐츠 리포스트.<br>③ <b>댓글 참여형</b> — 투표·질문으로 알고리즘 유리하게 가져가기.",
+    ai: true,
+    tag: "경쟁사 차별점",
+    sum: "날것 감성·UGC 리포스트·댓글 참여형",
+    full: "경쟁사 차별점\n① 톤앤매너 — 날것의 감성\n② UGC 활용 — 유저 콘텐츠 리포스트\n③ 댓글 참여형 — 투표·질문으로 알고리즘 공략"
+  },
+  {
+    q: "UGC 캠페인 아이디어 뽑아줘.",
+    a: "UGC 캠페인 아이디어 3개예요.<br><br>① <b>나만의 루틴 챌린지</b> — 해시태그로 수집 후 브랜드 계정 리포스트.<br>② <b>언박싱 릴레이</b> — 구매자가 다음 구매자 지목하는 릴레이 형식.<br>③ <b>비포&amp;애프터</b> — 제품 사용 전후 카드 템플릿 배포.",
+    ai: false,
+    tag: "UGC 캠페인",
+    sum: "루틴 챌린지·언박싱 릴레이·비포&애프터",
+    full: "UGC 캠페인 아이디어\n① 루틴 챌린지 — 해시태그 수집 후 리포스트\n② 언박싱 릴레이 — 구매자가 다음 구매자 지목\n③ 비포&애프터 — 카드 템플릿 배포"
+  },
+  {
+    q: "콘텐츠 캘린더 구조도 잡아줄 수 있어?",
+    a: "주간 캘린더 기본 구조예요.<br><br><b>월·수</b> — 공감형 텍스트카드 (저관여, 공유 유도)<br><b>화·목</b> — 짧은 영상 릴스 (고관여, 알고리즘 공략)<br><b>금</b> — UGC 리포스트 또는 인터랙티브 스토리<br><b>주말</b> — 브랜드 스토리, 비하인드 컷<br><br>한 달 기준 총 20~24개 포스팅이면 적정 밀도예요.",
+    ai: true,
+    tag: "콘텐츠 캘린더",
+    sum: "월~금 포맷 분배, 월 20~24개 포스팅",
+    full: "주간 콘텐츠 캘린더\n월·수: 공감형 텍스트카드\n화·목: 짧은 영상 릴스\n금: UGC 리포스트 또는 인터랙티브 스토리\n주말: 브랜드 스토리, 비하인드 컷\n월 총 20~24개 포스팅"
+  }
+];
+
+let step = 0;
+let savedIdx = new Set();
+let savedOrder = [];
+let selected = new Set();
+let panelOpen = false;
+let dragSrc = null;
+
+function riSVG() {
+  return `<svg class="ri" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="#ri-sym"/></svg>`;
+}
+
+function starSVG(filled) {
+  if (filled) {
+    return `<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="8,2 10,6 15,6.5 11.5,10 12.5,15 8,12.5 3.5,15 4.5,10 1,6.5 6,6"/></svg>`;
+  }
+  return `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="8,2 10,6 15,6.5 11.5,10 12.5,15 8,12.5 3.5,15 4.5,10 1,6.5 6,6"/></svg>`;
+}
+
+function copyIcon() {
+  return `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M3 11V3a2 2 0 0 1 2-2h8"/></svg>`;
+}
+
+function gripIcon() {
+  return `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="5" x2="11" y2="5"/><line x1="5" y1="8" x2="11" y2="8"/><line x1="5" y1="11" x2="11" y2="11"/></svg>`;
+}
+
+function addUserMsg(txt) {
+  const d = document.createElement('div');
+  d.className = 'msg u';
+  d.innerHTML = `<div class="bw"><div class="bubble">${txt}</div></div>`;
+  document.getElementById('msgs').appendChild(d);
+}
+
+function addTyping() {
+  const d = document.createElement('div');
+  d.className = 'msg a';
+  d.id = 'typing';
+  d.innerHTML = `<div class="bw"><div class="bubble"><div class="typing-row"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div></div>`;
+  document.getElementById('msgs').appendChild(d);
+  scrollBottom();
+}
+
+function removeTyping() {
+  const t = document.getElementById('typing');
+  if (t) t.remove();
+}
+
+function addAIMsg(idx) {
+  const c = CONV[idx];
+  const d = document.createElement('div');
+  d.className = 'msg a';
+  d.id = 'msg-' + idx;
+
+  const riHTML = c.ai ? riSVG() : '';
+  const labelHTML = c.ai
+    ? `<span class="msg-label">✳ AI 추천</span>`
+    : `<span class="msg-label empty">-</span>`;
+
+  d.innerHTML = `
+    <div class="bw">
+      <div class="bubble">${c.a}</div>
+      ${riHTML}
+      <button class="sbtn" id="sb-${idx}" onclick="toggleSave(${idx})" aria-label="저장">${starSVG(false)}</button>
+    </div>
+    ${labelHTML}
+  `;
+  document.getElementById('msgs').appendChild(d);
+
+  if (idx < CONV.length - 1) {
+    const nb = document.createElement('button');
+    nb.className = 'next-btn';
+    nb.textContent = '다음 대화 보기 →';
+    nb.id = 'nextbtn-' + idx;
+    nb.onclick = () => nextStep(idx + 1);
+    document.getElementById('msgs').appendChild(nb);
+  }
+  scrollBottom();
+}
+
+function nextStep(idx) {
+  const prev = document.getElementById('nextbtn-' + (idx - 1));
+  if (prev) prev.remove();
+  addUserMsg(CONV[idx].q);
+  addTyping();
+  setTimeout(() => {
+    removeTyping();
+    addAIMsg(idx);
+    step = idx;
+  }, 800);
+}
+
+function toggleSave(idx) {
+  if (savedIdx.has(idx)) { doUnsave(idx); return; }
+  savedIdx.add(idx);
+  savedOrder.push(idx);
+
+  const sb = document.getElementById('sb-' + idx);
+  if (sb) { sb.classList.add('on'); sb.innerHTML = starSVG(true); }
+
+  const ri = document.getElementById('msg-' + idx)?.querySelector('.ri');
+  if (ri) ri.classList.add('gone');
+
+  updateBadge();
+  renderPanel();
+  if (!panelOpen) togglePanel();
+  showToast('저장됐어요');
+}
+
+function doUnsave(idx) {
+  savedIdx.delete(idx);
+  savedOrder = savedOrder.filter(i => i !== idx);
+  selected.delete(idx);
+
+  const sb = document.getElementById('sb-' + idx);
+  if (sb) { sb.classList.remove('on'); sb.innerHTML = starSVG(false); }
+
+  const ri = document.getElementById('msg-' + idx)?.querySelector('.ri');
+  if (ri) ri.classList.remove('gone');
+
+  updateBadge();
+  renderPanel();
+  updateExp();
+}
+
+function updateBadge() {
+  document.getElementById('badge').textContent = savedOrder.length;
+  document.getElementById('pcnt').textContent = savedOrder.length;
+}
+
+function renderPanel() {
+  const pl = document.getElementById('plist');
+  if (savedOrder.length === 0) {
+    pl.innerHTML = '<div class="empty">저장된 답변이 없어요.<br>답변에 마우스를 올려보세요.</div>';
+    return;
+  }
+  pl.innerHTML = '';
+  savedOrder.forEach(idx => {
+    const c = CONV[idx];
+    const item = document.createElement('div');
+    item.className = 'pi' + (selected.has(idx) ? ' sel' : '');
+    item.dataset.idx = idx;
+    item.draggable = true;
+    item.innerHTML = `
+      <span class="dh">${gripIcon()}</span>
+      <div class="chk${selected.has(idx) ? ' on' : ''}" onclick="toggleSel(${idx})">${selected.has(idx) ? '✓' : ''}</div>
+      <div class="pb" onclick="jumpTo(${idx})">
+        <div class="ptag">${c.tag}</div>
+        <div class="psum">${c.sum}</div>
+      </div>
+      <button class="unstar" onclick="doUnsave(${idx})" aria-label="저장 취소">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="2" x2="14" y2="14"/><polygon points="8,2 10,6 15,6.5 11.5,10 12.5,15 8,12.5 3.5,15 4.5,10 1,6.5 6,6"/></svg>
+      </button>
+    `;
+
+    item.addEventListener('dragstart', () => { dragSrc = item; item.classList.add('dragging'); });
+    item.addEventListener('dragover', e => {
+      e.preventDefault();
+      document.querySelectorAll('.pi').forEach(el => el.classList.remove('dragover'));
+      item.classList.add('dragover');
+    });
+    item.addEventListener('drop', e => {
+      e.preventDefault();
+      if (dragSrc === item) return;
+      const fi = parseInt(dragSrc.dataset.idx), ti = parseInt(item.dataset.idx);
+      const fp = savedOrder.indexOf(fi), tp = savedOrder.indexOf(ti);
+      savedOrder.splice(fp, 1);
+      savedOrder.splice(tp, 0, fi);
+      renderPanel();
+    });
+    item.addEventListener('dragend', () => {
+      document.querySelectorAll('.pi').forEach(el => {
+        el.classList.remove('dragging');
+        el.classList.remove('dragover');
+      });
+    });
+
+    pl.appendChild(item);
+  });
+}
+
+function toggleSel(idx) {
+  if (selected.has(idx)) selected.delete(idx);
+  else selected.add(idx);
+  renderPanel();
+  updateExp();
+}
+
+function selAll() {
+  if (selected.size === savedOrder.length) selected.clear();
+  else savedOrder.forEach(i => selected.add(i));
+  renderPanel();
+  updateExp();
+}
+
+function updateExp() {
+  const eb = document.getElementById('expbtn');
+  const sc = document.getElementById('scnt');
+  if (selected.size > 0) {
+    eb.classList.add('on');
+    sc.textContent = selected.size + '개 선택';
+  } else {
+    eb.classList.remove('on');
+    sc.textContent = '';
+  }
+}
+
+function doExport() {
+  if (!selected.size) return;
+  const txt = savedOrder
+    .filter(i => selected.has(i))
+    .map(i => CONV[i].full)
+    .join('\n\n---\n\n');
+  navigator.clipboard.writeText(txt).catch(() => {});
+  showToast(selected.size + '개 복사됐어요');
+}
+
+function jumpTo(idx) {
+  document.querySelectorAll('.pi').forEach(el => el.classList.remove('sel'));
+  const el = document.getElementById('msg-' + idx);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const b = el.querySelector('.bubble');
+  b.classList.add('highlight-ring');
+  setTimeout(() => b.classList.remove('highlight-ring'), 1800);
+}
+
+function togglePanel() {
+  panelOpen = !panelOpen;
+  document.getElementById('panel').classList.toggle('open', panelOpen);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function scrollBottom() {
+  const m = document.getElementById('msgs');
+  m.scrollTop = m.scrollHeight;
+}
+
+addUserMsg(CONV[0].q);
+addTyping();
+setTimeout(() => { removeTyping(); addAIMsg(0); step = 0; }, 700);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 's' || e.key === 'S') {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const unsaved = [0, 1, 2, 3, 4].find(i => step >= i && !savedIdx.has(i));
+    if (unsaved !== undefined) toggleSave(unsaved);
+  }
+});
+</script>
+</body>
+</html>
